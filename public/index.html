@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Defiant LAN - Select Station</title>
+<link rel="stylesheet" href="lcars.css">
+<style>
+  .main { grid-template-columns: 1fr; align-content: start; }
+  .stations { display: flex; flex-direction: column; gap: 10px; max-width: 520px; }
+  .stations a { text-decoration: none; }
+  .stations .btn { display: block; font-size: 24px; padding: 16px 28px; text-align: left; }
+  .stations .btn small { display: block; font-size: 13px; opacity: 0.7; margin-top: 2px; }
+</style>
+</head>
+<body>
+<div class="lcars">
+  <div class="side">
+    <div class="blk">Defiant</div>
+    <div class="blk c2">Stations</div>
+    <div class="blk c3 grow"></div>
+    <div class="blk c4">NCC-74205</div>
+  </div>
+  <div class="top">
+    <div class="title">U.S.S. Defiant &nbsp;&bull;&nbsp; Select Your Station</div>
+  </div>
+  <div class="main">
+    <div class="panel orange">
+      <h2>Available stations</h2>
+      <div class="stations">
+        <a href="bridge.html"><span class="btn">Bridge<small>Helm, navigation and stellar cartography</small></span></a>
+        <a href="engineering.html"><span class="btn c2">Engineering<small>Power distribution and damage control</small></span></a>
+        <a href="tactical.html"><span class="btn c3">Tactical<small>Weapons, shields and point defense (optional third station)</small></span></a>
+        <a href="viewer.html"><span class="btn c4">Main viewer<small>Passive viewscreen for a TV or spare monitor. Nobody plays it</small></span></a>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><div class="bar"></div><span>Open this address on any machine on the network and pick a station</span></div>
+</div>
+</body>
+</html>

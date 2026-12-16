@@ -1,0 +1,832 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Defiant - Engineering</title>
+<link rel="stylesheet" href="lcars.css">
+<style>
+  .main { grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; }
+  .main.coach-on { grid-template-rows: auto auto 1fr; }
+  .wide { grid-column: 1 / 3; }
+  .bar { height: 22px; background: #1a1424; border-radius: 11px; overflow: hidden; margin: 4px 0 8px; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--orange); border-radius: 11px; transition: width 0.25s; }
+  .bar.c3 > i { background: var(--sky); }
+  .bar.budget > i { background: var(--lavender); }
+  .bar.timer > i { background: var(--sky); transition: width 0.1s linear; }
+  .bar.timer.crit > i { background: var(--red); width: 100% !important; animation: blink 0.8s steps(2) infinite; }
+  em { font-style: normal; color: var(--red); margin-left: 8px; }
+  .overlay {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.75); color: var(--red); font-size: 30px; text-align: center; z-index: 5;
+  }
+  .overlay.show { display: flex; animation: blink 1.2s steps(2) infinite; }
+
+  .panel.red { border-left-color: var(--red); }
+  .panel.red > h2 { color: var(--red); }
+  .bar.c5 > i { background: var(--red); }
+  .bar.c4 > i { background: var(--blue); }
+  input[type=range].cr::-webkit-slider-thumb { background: var(--red); }
+  input[type=range].cr::-moz-range-thumb { background: var(--red); }
+  input[type=range].cb::-webkit-slider-thumb { background: var(--blue); }
+  input[type=range].cb::-moz-range-thumb { background: var(--blue); }
+  .pgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+  .pgrid .bar { margin: 3px 0 5px; height: 14px; }
+  .pgrid .field-label { margin-top: 3px; }
+  .budline { display: flex; justify-content: space-between; font-size: 13px; color: var(--dim); margin-top: 4px; }
+  .budline .v { color: var(--gold); }
+
+  /* tactical */
+  .tac { display: flex; gap: 12px; min-height: 0; }
+  #radar { width: 190px; height: 190px; flex: none; background: #000; border-radius: 6px; }
+  .tac-side { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
+  .tac-side .bar { height: 12px; margin: 2px 0 4px; }
+  .tac-side .field-label { margin-top: 2px; }
+  .incoming { min-height: 22px; font-size: 16px; color: var(--sky); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .incoming.bad { color: var(--red); animation: blink 0.7s steps(2) infinite; }
+  .wpn { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 2px; }
+  .wbtn.pd { background: var(--lavender); }
+  .wbtn { border: 0; border-radius: 16px; padding: 7px 8px; font: inherit; font-size: 19px; color: #000; background: var(--orange); cursor: pointer; text-align: center; line-height: 1.1; }
+  .wbtn small { display: block; font-size: 12px; opacity: 0.8; text-transform: none; letter-spacing: 0.02em; }
+  .wbtn.torp { background: var(--sky); }
+  .wbtn.dim { opacity: 0.4; }
+  .wbtn:active { filter: brightness(0.85); }
+  .charge { height: 7px; background: #1a1424; border-radius: 4px; margin-top: 3px; overflow: hidden; }
+  .charge > i { display: block; height: 100%; width: 0; background: var(--gold); }
+  .tgtline { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; color: var(--dim); white-space: nowrap; }
+  .tgtline .v { color: var(--gold); }
+  .tgtline .v.warn { color: var(--red); }
+  .twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  @media (max-height: 700px) { #radar { width: 130px; height: 130px; } .pgrid .bar { display: none; } .budline span:first-child { display: none; } .wbtn { font-size: 16px; padding: 4px 6px; } .incoming { font-size: 14px; min-height: 18px; } }
+
+  /* damage control */
+  .tabs { display: flex; gap: 6px; margin-bottom: 6px; }
+  .tabs .btn { padding: 4px 16px; }
+  .hitnote { color: var(--red); font-size: 15px; min-height: 20px; }
+  .dc-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .nominal { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--sky); font-size: 26px; line-height: 1.3; }
+  .nominal small { display: block; font-size: 14px; color: var(--dim); margin-top: 6px; }
+  .task-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .task-title { font-size: 22px; color: var(--orange); }
+  .task-timer { font-size: 16px; color: var(--sky); white-space: nowrap; }
+  .task-timer.crit { color: var(--red); }
+  #puzzle { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .note { margin: 4px 0 8px; font-size: 14px; color: var(--dim); text-transform: none; letter-spacing: 0.02em; }
+
+  .align-row { display: grid; grid-template-columns: 110px 1fr 40px; align-items: center; gap: 10px; margin: 2px 0; font-size: 15px; }
+  .align-row .val { color: var(--gold); text-align: right; font-variant-numeric: tabular-nums; }
+  .lockmsg { height: 22px; color: var(--sky); font-size: 16px; text-align: center; }
+
+  .pads { display: flex; gap: 12px; margin: 6px 0 10px; }
+  .pad {
+    flex: 1; height: 84px; border: 0; border-radius: 18px; font: inherit; font-size: 20px; color: #000;
+    opacity: 0.4; cursor: pointer; transition: opacity 0.08s, filter 0.08s;
+  }
+  .pad:active { opacity: 0.7; }
+  .pad.lit { opacity: 1; filter: brightness(1.35); }
+  .pad.p0 { background: var(--orange); }
+  .pad.p1 { background: var(--lavender); }
+  .pad.p2 { background: var(--sky); }
+  .pad.p3 { background: var(--red); }
+  .dots { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+  .dots span { width: 16px; height: 16px; border-radius: 50%; background: #2a2236; }
+  .dots span.on { background: var(--sky); }
+  .seq-foot { display: flex; align-items: center; gap: 14px; font-size: 16px; color: var(--sky); }
+
+  /* frequency match */
+  #waveCv { width: 100%; flex: 1; min-height: 60px; background: #05071a; border-radius: 8px; display: block; margin: 2px 0 6px; }
+  .legend { display: flex; gap: 18px; font-size: 13px; color: var(--dim); margin-bottom: 4px; }
+  .legend i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+
+  /* cable routing */
+  .wires { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 120px 1fr; gap: 0; margin: 4px 0; align-items: stretch; }
+  .wcol { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+  .wterm {
+    flex: 1 1 0; min-height: 24px; max-height: 46px; border: 0; border-radius: 14px; padding: 0 12px; font: inherit; font-size: 16px; color: #000; cursor: pointer;
+    display: flex; align-items: center; gap: 8px; opacity: 0.85; transition: filter 0.1s, opacity 0.1s, transform 0.1s;
+  }
+  .wcol.right .wterm { flex-direction: row-reverse; }
+  .wterm .sym { font-size: 20px; width: 24px; text-align: center; }
+  .wterm:hover { filter: brightness(1.15); }
+  .wterm.sel { outline: 3px solid #fff; opacity: 1; transform: scale(1.03); }
+  .wterm.done { opacity: 0.35; cursor: default; }
+  .wterm.bad { animation: wbad 0.35s; }
+  @keyframes wbad { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  #wireSvg { width: 100%; height: 100%; display: block; }
+
+  /* pressure purge */
+  .purge { display: grid; grid-template-columns: 1fr 190px; gap: 16px; align-items: stretch; margin-top: 4px; }
+  .gauge { position: relative; height: 130px; background: #05071a; border-radius: 10px; overflow: hidden; }
+  .gauge .band { position: absolute; left: 0; right: 0; background: rgba(120,200,140,0.25); border-top: 2px solid #78c88c; border-bottom: 2px solid #78c88c; }
+  .gauge .fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--orange); opacity: 0.85; transition: background 0.1s; }
+  .gauge .fill.hot { background: var(--red); }
+  .gauge .ro { position: absolute; right: 10px; top: 8px; font-size: 22px; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 0 4px #000; }
+  .ventbtn {
+    border: 0; border-radius: 22px; background: var(--sky); color: #000; font: inherit; font-size: 24px; cursor: pointer;
+    user-select: none; touch-action: none; line-height: 1.2;
+  }
+  .ventbtn small { display: block; font-size: 13px; opacity: 0.75; text-transform: none; letter-spacing: 0.02em; }
+  .ventbtn.on { background: #cfe6ff; filter: brightness(1.1); }
+</style>
+</head>
+<body>
+<div class="lcars">
+  <div class="side">
+    <div class="blk c5">Engineering</div>
+    <div class="blk c2">Power</div>
+    <div class="blk c3">Damage ctl</div>
+    <div class="blk">Warp core</div>
+    <div class="blk c4">Impulse</div>
+    <div class="blk c2 grow"></div>
+    <div class="blk c3">NCC-74205</div>
+  </div>
+
+  <div class="top">
+    <div class="title">U.S.S. Defiant &nbsp;&bull;&nbsp; Engineering &nbsp;&bull;&nbsp; Tactical</div>
+    <div class="tab"></div>
+    <div class="pill-status bad" id="link">Connecting</div>
+  </div>
+
+  <div class="main">
+    <div class="panel orange">
+      <h2>Power Allocation</h2>
+      <div class="pgrid" id="pgrid"></div>
+      <div class="bar budget" style="height:8px; margin-top:4px"><i id="budBar"></i></div>
+      <div class="budline"><span>Shared reactor: raising one squeezes the others</span><span class="v" id="budV">250 / 250</span></div>
+    </div>
+
+    <div class="panel blue" id="reactorPanel">
+      <h2>Reactor</h2>
+      <div class="readouts" style="margin-top:4px">
+        <span class="k">Impulse engines</span><span class="v" id="rImp">---</span>
+        <span class="k">Top speed (right now)</span><span class="v" id="rTop">---</span>
+        <span class="k">Sensor range</span><span class="v" id="rSen">---</span>
+        <span class="k">Hull integrity</span><span class="v" id="rHull">---</span>
+        <span class="k">Mission clock</span><span class="v" id="rClock">---</span>
+        <span class="k" id="rObjK">Objective</span><span class="v" id="rObj">---</span>
+      </div>
+      <div class="note" id="scanHint"></div>
+    </div>
+
+    <div class="panel red" id="tacPanel" style="display:none">
+      <h2>Tactical &mdash; <span id="tacHdr">hostile contact</span></h2>
+      <div class="tac">
+        <canvas id="radar"></canvas>
+        <div class="tac-side">
+          <div class="incoming" id="incoming">&nbsp;</div>
+          <div class="tgtline"><span id="tgtName">---</span><span class="v" id="tgtRng">---</span></div>
+          <div class="twocol">
+            <div><div class="field-label"><span>Hull</span><span class="v" id="tgtHullV">---</span></div><div class="bar"><i id="tgtHullBar"></i></div></div>
+            <div><div class="field-label"><span>Shields</span><span class="v" id="tgtShV">---</span></div><div class="bar c3"><i id="tgtShBar"></i></div></div>
+          </div>
+          <div class="field-label"><span>Our shields</span><span class="v" id="myShV">---</span></div>
+          <div class="bar c4"><i id="myShBar"></i></div>
+          <div class="wpn">
+            <button class="wbtn" id="fireP">Phaser [Q]<small id="phStat">---</small><div class="charge"><i id="phCharge"></i></div></button>
+            <button class="wbtn torp" id="fireT">Torpedo [E]<small id="tpStat">---</small></button>
+            <button class="wbtn pd" id="fireD">Defense [R]<small id="pdStat">---</small></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel coach wide" id="coach"></div>
+
+    <div class="panel sky wide">
+      <h2>Damage Control</h2>
+      <div class="hitnote" id="hitNote"></div>
+      <div class="tabs" id="tabs"></div>
+      <div class="dc-body" id="dcBody"></div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <div class="bar end" style="background:var(--red); height:100%; width:90px; border-radius:0 17px 17px 0; margin:0"></div>
+    <span>Damage halves output, overdue repairs take it offline &nbsp;&bull;&nbsp; Q: phaser &nbsp;&bull;&nbsp; E: torpedo &nbsp;&bull;&nbsp; R: defense &nbsp;&bull;&nbsp; P: pause &nbsp;&bull;&nbsp; F: fullscreen</span>
+  </div>
+</div>
+<div class="overlay" id="overlay">Subspace link lost<br>Reconnecting...</div>
+
+<script src="net.js"></script>
+<script src="audio.js"></script>
+<script src="music.js"></script>
+<script src="coach.js"></script>
+<script src="mission-ui.js"></script>
+<script src="combat-ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var EFF = { ok: 1, damaged: 0.5, offline: 0 };
+  var TITLES = { align: 'Realign emitter array', sequence: 'Restore conduit sequence', freq: 'Retune the frequency', wires: 'Reroute the conduits', purge: 'Purge the plasma line' };
+
+  var world = null, last = null, lastAt = 0, info = null;
+  var tasks = [], selectedId = null, mountedId = null, unmount = null;
+  var taskState = {}, sent = {};
+  var SYS = ['engines', 'sensors', 'weapons', 'shields'];
+  var PSTYLE = { engines: ['', ''], sensors: ['c3', 'c3'], weapons: ['cr', 'c5'], shields: ['cb', 'c4'] };   // [slider thumb class, bar class]
+  var held = { engines: false, sensors: false, weapons: false, shields: false };   // don't fight the user's own slider drag
+  var beams = [];
+  var hitTimer = null;
+
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+
+  // ------------------------------------------------------------ networking
+  var net = Net.connect('engineering', {
+    status: function (ok) {
+      var pill = $('link');
+      pill.textContent = ok ? 'Link established' : 'Link lost';
+      pill.classList.toggle('bad', !ok);
+      $('overlay').classList.toggle('show', !ok);
+      if (ok) { sent = {}; mountedId = null; }   // after a reconnect, rebuild the task from what the server says
+    },
+    init: function (m) { world = m.world; info = m.mission; mui.init(m); },
+    state: function (m) {
+      last = m; lastAt = performance.now();
+      mui.state(m);
+      if (!world) return;
+      var p = m.power, total = 0;
+      SYS.forEach(function (k) { showPower(k, p[k], m.systems[k]); total += p[k]; });
+      var budget = world.powerBudget;
+      $('budV').textContent = total + ' / ' + budget;
+      $('budBar').style.width = Math.min(100, total / budget * 100) + '%';
+
+      var eng = m.systems.engines;
+      $('rImp').textContent = eng === 'offline' ? 'offline' : p.engines + '%' + (eng === 'damaged' ? '  (damaged)' : '');
+      $('rImp').className = 'v' + (eng === 'ok' ? '' : ' warn');
+      renderMission(m);
+      renderTactical(m);
+      $('rTop').textContent = (world.maxSpeed * p.engines / 100 * EFF[eng]).toFixed(1) + ' u/s';
+      var sen = $('rSen');
+      sen.textContent = m.sensor.range + ' u' + (m.sensor.nebula ? '  (nebula)' : '');
+      sen.className = 'v' + (m.sensor.nebula || m.systems.sensors !== 'ok' ? ' warn' : '');
+      updateTimer();
+    },
+    tasks: function (m) {
+      tasks = m.tasks;
+      if (!tasks.some(function (t) { return t.id === selectedId; })) selectedId = tasks.length ? tasks[0].id : null;
+      renderDamage();
+    },
+    beam: function (m) {
+      m.until = performance.now() + (m.from === 'p' ? 350 : 450); beams.push(m);
+      if (m.from === 'p') Sound.phaser();
+    },
+    cev: function (m) {
+      switch (m.ev) {
+        case 'contact': if (m.calm) Sound.warn(); else Sound.alarm(); break;
+        case 'enemyLaunch': Sound.warn(); break;
+        case 'playerLaunch': Sound.torpedo(); break;
+        case 'shieldHit': Fx.shield(); break;
+        case 'enemyHit': Sound.thud(); break;
+        case 'dodged': Sound.success(); break;
+        case 'intercept': Sound.success(); break;
+        case 'kill': Sound.boom(); break;
+      }
+    },
+    fireDenied: function (m) {
+      var msg = CombatUI.denyText(world, m);
+      if (m.reason === 'cooldown') return;
+      Sound.error();
+      if (msg) tacNote(msg);
+    },
+    hit: function (m) {
+      Fx.hit(m);
+      lastKlaxon = Date.now();   // the hit already sounded the alarm; the klaxon repeats 9s from now
+      $('hitNote').textContent = m.text;
+      clearTimeout(hitTimer);
+      hitTimer = setTimeout(function () { $('hitNote').textContent = ''; }, 8000);
+    }
+  });
+  var mui = MissionUI.create('engineering', function (msg) { net.send(msg); });
+
+  // hull, clock and the current objective: engineering can speed scans up with sensor power
+  function renderMission(m) {
+    if (!info) return;
+    var ms = m.mission, n = info.stages.length, idx = Math.min(ms.stage, n - 1);
+    var stage = info.stages[idx], scan = stage.kind === 'scan';
+    var hull = $('rHull');
+    hull.textContent = Math.round(m.hull) + '%';
+    hull.className = 'v' + (m.hull < 40 ? ' warn' : '');
+    var clock = $('rClock');
+    clock.textContent = ms.status === 'briefing' ? 'standing by' : MissionUI.clockText(ms) + (ms.timeLeft === null ? ' (no limit)' : '');
+    clock.className = 'v' + (MissionUI.clockLow(ms, 120) ? ' warn' : '');
+    $('rObjK').textContent = info.calm ? (stage.roam ? 'Free roam' : 'Lesson ' + stage.lessonNo + ' of ' + stage.lessonTotal) : 'Objective ' + (idx + 1) + ' of ' + n;
+    if (stage.kind === 'combat') scan = false;
+    var txt = '---', cls = '', hint = '';
+    if (ms.status === 'active') {
+      switch (ms.activity) {
+        case 'working':
+          txt = (scan ? 'Scanning ' : 'Docking ') + Math.round(ms.progress * 100) + '%'; cls = ' good';
+          if (scan) hint = 'Scan in progress: more sensor power scans faster.';
+          break;
+        case 'fighting': txt = info.calm ? 'target drones' : 'hostile engaged'; cls = ' warn'; hint = 'Phasers and torpedoes on the target, shields up. Call out torpedo bearings to the pilot.'; break;
+        case 'slow_down': txt = 'helm too fast'; cls = ' warn'; break;
+        case 'no_power': txt = 'needs sensors'; cls = ' warn'; hint = 'The ship is in scan range but sensors are down or unpowered. Fix it!'; break;
+        default:
+          if (stage.locate) { var sg = ms.signal; txt = sg === null || sg === undefined ? 'searching' : 'signal ' + Math.round(sg * 100) + '%'; hint = 'Hunting a hidden source. More sensor power stretches the signal range, so the pilot can read it from further out.'; }
+          else txt = 'en route to ' + stage.sectorLabel;
+      }
+    }
+    if (ms.status === 'active' && stage.kind === 'power') {
+      var pw = m.power[stage.system];
+      txt = ms.activity === 'working' ? 'holding ' + Math.round(ms.progress * 100) + '%' : 'raise ' + stage.system + ' to ' + stage.min + '%';
+      cls = ms.activity === 'working' ? ' good' : ' warn';
+      hint = 'Lesson: set ' + cap(stage.system) + ' to ' + stage.min + '% or more (now ' + pw + '%) and hold it for a few seconds.';
+    } else if (ms.status === 'active' && stage.kind === 'drill') { txt = 'practice repair'; cls = ' warn'; hint = 'Open the repair below and fix the simulated fault. No clock.'; }
+    else if (ms.status === 'active' && stage.roam && ms.activity !== 'working') txt = 'free roam';
+    var obj = $('rObj');
+    obj.textContent = txt;
+    obj.className = 'v' + cls;
+    $('scanHint').textContent = hint;
+  }
+
+  function buildPower() {
+    var grid = $('pgrid');
+    SYS.forEach(function (k) {
+      var cell = document.createElement('div');
+      cell.innerHTML =
+        '<div class="field-label"><span>' + cap(k) + '<em id="st-' + k + '"></em></span><span class="v" id="pv-' + k + '">0%</span></div>' +
+        '<div class="bar ' + PSTYLE[k][1] + '"><i id="pb-' + k + '"></i></div>' +
+        '<input type="range" id="ps-' + k + '" class="' + PSTYLE[k][0] + '" min="0" max="100" step="5" value="0">';
+      grid.appendChild(cell);
+      var el = cell.querySelector('input');
+      el.addEventListener('input', function () { net.send({ t: 'power', system: k, value: Number(el.value) }); });
+      el.addEventListener('pointerdown', function () { held[k] = true; });
+    });
+    window.addEventListener('pointerup', function () { SYS.forEach(function (k) { held[k] = false; }); });
+  }
+  function showPower(k, val, status) {
+    $('pv-' + k).textContent = val + '%';
+    $('pb-' + k).style.width = val + '%';
+    if (!held[k]) $('ps-' + k).value = val;
+    $('st-' + k).textContent = status === 'ok' ? '' : (status === 'damaged' ? 'damaged' : 'offline');
+  }
+  buildPower();
+
+  // ------------------------------------------------------------ tactical
+  var radar = $('radar'), rctx = radar.getContext('2d'), RADAR_R = 300;
+  var noteText = '', noteUntil = 0;
+  function tacNote(t) { noteText = t; noteUntil = Date.now() + 1800; if (last) renderTactical(last); }
+  function norm(a) { return ((a % 360) + 360) % 360; }
+  function pad3(n) { n = Math.round(n); return (n < 100 ? (n < 10 ? '00' : '0') : '') + n; }
+  function renderTactical(m) {
+    var tacOnline = (m.stations || []).indexOf('tactical') >= 0;   // a tactical station has the weapons: engineering sticks to power and repairs
+    var c = tacOnline ? null : m.combat;
+    $('tacPanel').style.display = c ? '' : 'none';
+    $('reactorPanel').style.display = c ? 'none' : '';
+    if (!c) return;
+    $('tacHdr').textContent = 'Hull ' + Math.round(m.hull) + '%  •  ' + MissionUI.clockText(m.mission);
+    var w = world, tg = CombatUI.pick(m, w, 'phaser'), tt = CombatUI.pick(m, w, 'torpedo');
+    if (tg) {
+      var e = tg.e, brg = norm(Math.atan2(e.x - m.ship.x, -(e.y - m.ship.y)) * 180 / Math.PI);
+      $('tgtName').textContent = (tg.selected ? '\u25b8 ' : '') + e.name.toUpperCase();
+      $('tgtRng').textContent = Math.round(tg.d) + ' u  •  ' + (tg.problem === 'arc' ? 'NO ARC' : pad3(brg) + '°');
+      $('tgtRng').className = 'v' + (tg.problem ? ' warn' : '');
+      $('tgtHullV').textContent = e.hull;
+      $('tgtHullBar').style.width = e.hull / e.hullMax * 100 + '%';
+      $('tgtShV').textContent = e.shield;
+      $('tgtShBar').style.width = e.shield / e.shieldMax * 100 + '%';
+    }
+    var ss = m.systems.shields;
+    $('myShV').textContent = ss === 'offline' ? 'offline' : m.shield + ' / ' + w.shieldMax;
+    $('myShBar').style.width = m.shield / w.shieldMax * 100 + '%';
+
+    var off = m.systems.weapons === 'offline';
+    var inRange = tg && !tg.problem, canP = !off && c.charge >= w.phaserCost && inRange;
+    $('phStat').textContent = off ? 'offline' : !inRange ? (tg && tg.problem === 'arc' ? 'out of arc' : 'out of range') : c.charge >= w.phaserCost ? 'ready' : 'charging';
+    $('phCharge').style.width = c.charge + '%';
+    $('fireP').classList.toggle('dim', !canP);
+    var canT = !off && c.stock > 0 && c.tubeCd <= 0 && tt && !tt.problem;
+    $('tpStat').textContent = off ? 'offline' : c.stock <= 0 ? 'none left' : c.tubeCd > 0 ? 'reload ' + Math.ceil(c.tubeCd) + 's  (' + c.stock + ' left)' : tt && tt.problem ? (tt.problem === 'arc' ? 'out of arc' : 'out of range') : 'ready  (' + c.stock + ' left)';
+    $('fireT').classList.toggle('dim', !canT);
+    var near = null, nd = 1e9;
+    c.torps.forEach(function (t) { if (t.o !== 'e') return; var d = Math.hypot(t.x - m.ship.x, t.y - m.ship.y); if (d < nd) { nd = d; near = t; } });
+    var canD = !off && near && nd <= w.pdRange && c.charge >= w.pdCost;
+    $('pdStat').textContent = off ? 'offline' : !near ? 'no torpedo' : nd > w.pdRange ? 'in ' + Math.ceil((nd - w.pdRange) / near.speed) + 's' : c.charge >= w.pdCost ? 'FIRE!' : 'charging';
+    $('fireD').classList.toggle('dim', !canD);
+
+    // call out incoming torpedoes so the pilot can dodge: bearing and rough arrival time
+    var inc = null, id = 1e9;
+    c.torps.forEach(function (t) { if (t.o !== 'e') return; var d = Math.hypot(t.x - m.ship.x, t.y - m.ship.y); if (d < id) { id = d; inc = t; } });
+    var el = $('incoming');
+    if (inc) {
+      el.textContent = 'Torpedo ' + pad3(norm(Math.atan2(inc.x - m.ship.x, -(inc.y - m.ship.y)) * 180 / Math.PI)) + '° in ' + Math.ceil(id / inc.speed) + 's. Call it!';
+      el.className = 'incoming bad';
+    } else if (Date.now() < noteUntil) { el.textContent = noteText; el.className = 'incoming bad'; }
+    else { el.innerHTML = '&nbsp;'; el.className = 'incoming'; }
+  }
+
+  function fire(w) { net.send({ t: 'fire', weapon: w }); }
+  $('fireP').addEventListener('pointerdown', function (e) { e.preventDefault(); fire('phaser'); });
+  $('fireT').addEventListener('pointerdown', function (e) { e.preventDefault(); fire('torpedo'); });
+  $('fireD').addEventListener('pointerdown', function (e) { e.preventDefault(); fire('defense'); });
+  window.addEventListener('keydown', function (e) {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key.toLowerCase();
+    if (k === 'q') fire('phaser');
+    else if (k === 'e') fire('torpedo');
+    else if (k === 'r') fire('defense');
+    else if (k === 'tab' && last && last.combat && !(last.stations || []).includes('tactical')) { e.preventDefault(); net.send({ t: 'target', next: true }); }
+    else if (k === 'c' && last && last.combat) net.send({ t: 'target', id: 0 });
+  });
+
+  function drawRadar() {
+    requestAnimationFrame(drawRadar);
+    var dpr = window.devicePixelRatio || 1, W = radar.clientWidth, H = radar.clientHeight;
+    if (!W || !last || !last.combat) return;
+    if (radar.width !== Math.round(W * dpr)) { radar.width = Math.round(W * dpr); radar.height = Math.round(H * dpr); }
+    var c = last.combat, ctx = rctx, sc = (W / 2) / RADAR_R, cx = W / 2, cy = H / 2;
+    var dt = Math.min((performance.now() - lastAt) / 1000, 0.25), sh = last.ship;
+    var srad = sh.heading * Math.PI / 180;
+    var sx = sh.x + Math.sin(srad) * sh.speed * dt, sy = sh.y - Math.cos(srad) * sh.speed * dt;
+    var X = function (x) { return cx + (x - sx) * sc; }, Y = function (y) { return cy + (y - sy) * sc; };
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#06081a'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(153,153,255,0.2)'; ctx.lineWidth = 1;
+    [100, 200, 300].forEach(function (r) { ctx.beginPath(); ctx.arc(cx, cy, r * sc, 0, 7); ctx.stroke(); });
+    ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
+    ctx.fillStyle = 'rgba(153,153,255,0.6)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('N', cx, 10);
+    CombatUI.drawArcs(ctx, cx, cy, sc, srad, world, 1);
+    ctx.strokeStyle = 'rgba(153,204,255,0.45)'; ctx.setLineDash([3, 4]);   // our phaser reach
+    ctx.beginPath(); ctx.arc(cx, cy, world.phaserRange * sc, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(204,153,204,0.5)'; ctx.beginPath(); ctx.arc(cx, cy, world.pdRange * sc, 0, 7); ctx.stroke();   // point-defense ring
+
+    var pk = CombatUI.pick(last, world, 'phaser');
+    c.enemies.forEach(function (e) {
+      if (e.beam) { ctx.strokeStyle = 'rgba(204,102,102,0.45)'; ctx.setLineDash([3, 4]);   // its phaser reach
+        ctx.beginPath(); ctx.arc(X(e.x), Y(e.y), e.beam * sc, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+      CombatUI.drawEnemy(ctx, e, X(e.x), Y(e.y), { size: 0.6, bw: 30, font: 9, selected: c.target === e.id || (!c.target && pk && pk.e.id === e.id) });
+    });
+    c.torps.forEach(function (t) {
+      var rad = t.heading * Math.PI / 180, tx = X(t.x + Math.sin(rad) * t.speed * dt), ty = Y(t.y - Math.cos(rad) * t.speed * dt);
+      var mine = t.o === 'p';
+      ctx.fillStyle = mine ? '#99ccff' : '#ff6655';
+      ctx.beginPath(); ctx.arc(tx, ty, mine ? 2.5 : 3.5, 0, 7); ctx.fill();
+      if (!mine) { ctx.strokeStyle = 'rgba(255,102,85,0.6)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(tx, ty, 6 + ((performance.now() / 500) % 1) * 6, 0, 7); ctx.stroke(); }
+    });
+    var tnow = performance.now();
+    beams = beams.filter(function (b) { return b.until > tnow; });
+    beams.forEach(function (b) {
+      ctx.strokeStyle = b.from === 'p' ? '#ffcc66' : '#ff6655'; ctx.lineWidth = b.from === 'p' ? 2.5 : 1.8;
+      ctx.beginPath(); ctx.moveTo(X(b.x1), Y(b.y1)); ctx.lineTo(X(b.x2), Y(b.y2)); ctx.stroke();
+    });
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(srad);
+    ctx.fillStyle = '#ff9900'; ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(5.5, 7); ctx.lineTo(0, 4); ctx.lineTo(-5.5, 7); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  requestAnimationFrame(drawRadar);
+
+  // Presence: tell the server somebody is at this console. The server decides manned/unmanned
+  // (the bridge banner uses the same flag), and while a repair waits with nobody here we sound
+  // the klaxon every 9 seconds so it carries through the house.
+  var lastPing = 0, lastKlaxon = 0;
+  function touched() {
+    var now = Date.now();
+    if (now - lastPing > 2000) { lastPing = now; net.send({ t: 'active' }); }
+  }
+  ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'input'].forEach(function (ev) {
+    window.addEventListener(ev, touched, { passive: true });
+  });
+  setInterval(function () {
+    if (!tasks.length || !last || last.mission.status !== 'active' || last.mission.paused || last.engineerPresent) return;
+    if (tasks.every(function (t) { return t.calm; })) return;   // practice faults never sound the klaxon
+    var now = Date.now();
+    if (now - lastKlaxon > 9000) { lastKlaxon = now; Sound.alarm(); }
+  }, 1000);
+
+  // ------------------------------------------------------------ damage control
+  function current() {
+    for (var i = 0; i < tasks.length; i++) if (tasks[i].id === selectedId) return tasks[i];
+    return null;
+  }
+
+  function unmountPuzzle() {
+    if (unmount) { try { unmount(); } catch (e) {} }
+    unmount = null;
+  }
+
+  function renderDamage() {
+    var body = $('dcBody'), tabs = $('tabs');
+    tabs.innerHTML = '';
+    if (tasks.length > 1) {
+      tasks.forEach(function (t) {
+        var b = document.createElement('button');
+        b.className = 'btn' + (t.id === selectedId ? '' : ' c3');
+        b.textContent = cap(t.system) + (t.status === 'critical' ? ' !' : '');
+        b.onclick = function () { selectedId = t.id; renderDamage(); };
+        tabs.appendChild(b);
+      });
+    }
+    var task = current();
+    if (!task) {
+      unmountPuzzle(); mountedId = null;
+      body.innerHTML = '<div class="nominal"><div>All systems nominal<small>No repair tasks pending</small></div></div>';
+      return;
+    }
+    if (mountedId !== task.id) {
+      unmountPuzzle();
+      mountedId = task.id;
+      body.innerHTML =
+        '<div class="task-head"><div class="task-title">' + cap(task.system) + ' &mdash; ' + TITLES[task.type] + '</div>' +
+        '<div class="task-timer" id="timerTxt"></div></div>' +
+        '<div class="bar timer" id="timerBar"><i id="timerFill"></i></div>' +
+        '<div id="puzzle"></div>';
+      var mount = { align: mountAlign, sequence: mountSequence, freq: mountFreq, wires: mountWires, purge: mountPurge }[task.type] || mountSequence;
+      unmount = mount(task, $('puzzle'), function () { finish(task); });
+    }
+    updateTimer();
+  }
+
+  function updateTimer() {
+    var task = current();
+    if (!task || !last || !$('timerTxt')) return;
+    var left = task.deadlineAt - last.time;
+    var crit = !task.calm && (task.status === 'critical' || left <= 0);
+    $('timerTxt').textContent = task.calm ? 'Practice repair: no time limit' : crit ? 'System offline - repair immediately' : 'Repair window ' + Math.ceil(left) + 's';
+    $('timerTxt').className = 'task-timer' + (crit ? ' crit' : '');
+    $('timerBar').className = 'bar timer' + (crit ? ' crit' : '');
+    $('timerFill').style.width = task.calm ? '100%' : crit ? '100%' : clamp(left / (task.deadlineAt - task.startedAt), 0, 1) * 100 + '%';
+  }
+
+  function finish(task) {
+    if (sent[task.id]) return;
+    sent[task.id] = true;
+    net.send({ t: 'taskDone', id: task.id });
+    Sound.success();
+    unmountPuzzle();
+    var el = $('puzzle');
+    if (el) el.innerHTML = '<div class="nominal"><div>Repairs complete<small>Waiting for confirmation...</small></div></div>';
+  }
+
+  // ------------------------------------------------------------ puzzle: realign emitters
+  // Three sliders, one resonance meter. Find the combination, then hold it steady.
+  function mountAlign(task, root, done) {
+    var P = task.params;
+    var st = taskState[task.id] || (taskState[task.id] = { v: P.start.slice() });
+    root.innerHTML =
+      '<p class="note">Tune all three emitters until resonance locks, then hold steady. Only the combined reading is shown.</p>' +
+      '<div id="rows"></div>' +
+      '<div class="field-label"><span>Resonance</span><span class="v" id="resV">0%</span></div>' +
+      '<div class="bar c3"><i id="resBar"></i></div>' +
+      '<div class="lockmsg" id="lockMsg">&nbsp;</div>';
+    var rows = root.querySelector('#rows');
+    ['Emitter A', 'Emitter B', 'Emitter C'].forEach(function (name, i) {
+      var row = document.createElement('div');
+      row.className = 'align-row';
+      var lab = document.createElement('span'); lab.textContent = name;
+      var inp = document.createElement('input');
+      inp.type = 'range'; inp.min = 0; inp.max = 100; inp.step = 1; inp.value = st.v[i];
+      inp.className = 'alignSlider ' + (i === 1 ? 'c2' : i === 2 ? 'c3' : '');
+      var val = document.createElement('span'); val.className = 'val'; val.textContent = st.v[i];
+      inp.addEventListener('input', function () { st.v[i] = Number(inp.value); val.textContent = inp.value; });
+      row.appendChild(lab); row.appendChild(inp); row.appendChild(val);
+      rows.appendChild(row);
+    });
+
+    var lock = 0;
+    var timer = setInterval(function () {
+      var err = 0, inTol = true;
+      for (var i = 0; i < 3; i++) {
+        var d = Math.abs(st.v[i] - P.targets[i]);
+        err += d;
+        if (d > P.tolerance) inTol = false;
+      }
+      var res = Math.max(0, Math.round(100 - (err / 3) * 2.2));
+      var rv = root.querySelector('#resV'), rb = root.querySelector('#resBar'), lm = root.querySelector('#lockMsg');
+      if (!rv) return;
+      rv.textContent = res + '%';
+      rb.style.width = res + '%';
+      if (inTol) {
+        lock += 100;
+        lm.textContent = 'Locking... ' + Math.min(100, Math.round(lock / 12)) + '%';
+        if (lock >= 1200) { clearInterval(timer); done(); }
+      } else {
+        lock = 0;
+        lm.innerHTML = '&nbsp;';
+      }
+    }, 100);
+    return function () { clearInterval(timer); };
+  }
+
+  // ------------------------------------------------------------ puzzle: conduit sequence
+  // Watch the pads light up, then repeat the pattern. A mistake replays it.
+  function mountSequence(task, root, done) {
+    var seq = task.params.seq;
+    var NAMES = ['Alpha', 'Beta', 'Gamma', 'Delta'], FREQ = [392, 494, 587, 740];
+    root.innerHTML =
+      '<p class="note">Watch the conduit sequence, then repeat it on the pads. A mistake replays the pattern.</p>' +
+      '<div class="pads" id="pads"></div>' +
+      '<div class="dots" id="dots"></div>' +
+      '<div class="seq-foot"><span id="seqStatus">&nbsp;</span><button class="btn c3" id="replay">Replay</button></div>';
+    var padsEl = root.querySelector('#pads'), dotsEl = root.querySelector('#dots');
+    var pads = [], dots = [], timers = [], idx = 0, playing = false;
+
+    NAMES.forEach(function (n, i) {
+      var b = document.createElement('button');
+      b.className = 'pad p' + i; b.textContent = n; b.setAttribute('data-i', i);
+      b.addEventListener('click', function () { press(i); });
+      padsEl.appendChild(b); pads.push(b);
+    });
+    seq.forEach(function () {
+      var d = document.createElement('span'); dotsEl.appendChild(d); dots.push(d);
+    });
+
+    function status(t) { var s = root.querySelector('#seqStatus'); if (s) s.textContent = t; }
+    function setDots(n) { dots.forEach(function (d, i) { d.className = i < n ? 'on' : ''; }); }
+    function light(i, ms) {
+      pads[i].classList.add('lit');
+      Sound.tone(FREQ[i], ms / 1000, 0, 'sine', 0.12);
+      timers.push(setTimeout(function () { pads[i].classList.remove('lit'); }, ms));
+    }
+    function play() {
+      timers.forEach(clearTimeout); timers = [];
+      playing = true; idx = 0; setDots(0);
+      status('Watch the sequence');
+      seq.forEach(function (s, k) { timers.push(setTimeout(function () { light(s, 420); }, 600 + k * 700)); });
+      timers.push(setTimeout(function () { playing = false; status('Your turn - repeat it'); }, 600 + seq.length * 700));
+    }
+    function press(i) {
+      if (playing) return;
+      light(i, 200);
+      if (i === seq[idx]) {
+        idx++; setDots(idx);
+        if (idx === seq.length) done();
+      } else {
+        idx = 0; setDots(0);
+        status('Wrong - watch again');
+        Sound.error();
+        timers.push(setTimeout(play, 900));
+      }
+    }
+    root.querySelector('#replay').addEventListener('click', function () { if (!playing) play(); });
+    timers.push(setTimeout(play, 400));
+    return function () { timers.forEach(clearTimeout); };
+  }
+
+  // ------------------------------------------------------------ puzzle: frequency match
+  // Three dials reshape your wave. Overlay it on the target and hold the match.
+  function mountFreq(task, root, done) {
+    var P = task.params;
+    var st = taskState[task.id] || (taskState[task.id] = { v: P.start.slice() });
+    root.innerHTML =
+      '<p class="note">Match your wave to the target: same number of peaks, same height, same alignment. Hold the match to lock it in.</p>' +
+      '<div class="legend"><span><i style="background:#99ccff"></i>Target</span><span><i style="background:#ff9900"></i>Yours</span></div>' +
+      '<canvas id="waveCv"></canvas>' +
+      '<div id="rows"></div>' +
+      '<div class="lockmsg" id="lockMsg">&nbsp;</div>';
+    var cv = root.querySelector('#waveCv'), cx = cv.getContext('2d'), rows = root.querySelector('#rows');
+    ['Frequency', 'Amplitude', 'Phase'].forEach(function (name, i) {
+      var row = document.createElement('div'); row.className = 'align-row';
+      var lab = document.createElement('span'); lab.textContent = name;
+      var inp = document.createElement('input'); inp.type = 'range'; inp.min = 0; inp.max = 100; inp.step = 1; inp.value = st.v[i];
+      inp.className = 'alignSlider ' + (i === 1 ? 'c2' : i === 2 ? 'c3' : ''); inp.setAttribute('data-dial', i);
+      var val = document.createElement('span'); val.className = 'val'; val.textContent = st.v[i];
+      inp.addEventListener('input', function () { st.v[i] = Number(inp.value); val.textContent = inp.value; });
+      row.appendChild(lab); row.appendChild(inp); row.appendChild(val); rows.appendChild(row);
+    });
+    function wave(v, W, H, col, lw) {
+      var cycles = 1 + v[0] / 100 * 5, amp = (0.12 + 0.78 * v[1] / 100) * H / 2, ph = v[2] / 100 * Math.PI * 2;
+      cx.strokeStyle = col; cx.lineWidth = lw; cx.beginPath();
+      for (var x = 0; x <= W; x += 2) {
+        var y = H / 2 - amp * Math.sin(x / W * cycles * Math.PI * 2 + ph);
+        if (x === 0) cx.moveTo(x, y); else cx.lineTo(x, y);
+      }
+      cx.stroke();
+    }
+    function draw() {
+      var dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+      if (!W || !H) return;
+      if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+      cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cx.fillStyle = '#05071a'; cx.fillRect(0, 0, W, H);
+      cx.strokeStyle = 'rgba(153,153,255,0.18)'; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(0, H / 2); cx.lineTo(W, H / 2); cx.stroke();
+      wave(P.targets, W, H, '#99ccff', 5);
+      wave(st.v, W, H, '#ff9900', 2.5);
+    }
+    var lock = 0;
+    var timer = setInterval(function () {
+      draw();
+      var inTol = true;
+      for (var i = 0; i < 3; i++) if (Math.abs(st.v[i] - P.targets[i]) > P.tolerance) inTol = false;
+      var lm = root.querySelector('#lockMsg'); if (!lm) return;
+      if (inTol) {
+        lock += 100;
+        lm.textContent = 'Locking... ' + Math.min(100, Math.round(lock / 12)) + '%';
+        if (lock >= 1200) { clearInterval(timer); done(); }
+      } else { lock = 0; lm.innerHTML = '&nbsp;'; }
+    }, 100);
+    draw();
+    return function () { clearInterval(timer); };
+  }
+
+  // ------------------------------------------------------------ puzzle: cable routing
+  // Pick a conduit on the left, then the terminal on the right that has the same colour and symbol.
+  function mountWires(task, root, done) {
+    var P = task.params, n = P.n;
+    var COL = ['#ff9900', '#cc99cc', '#99ccff', '#cc6666', '#ffcc66'], SYM = ['\u25cf', '\u25b2', '\u25a0', '\u25c6', '\u2605'], NAME = ['Orange', 'Violet', 'Blue', 'Red', 'Gold'];
+    var st = taskState[task.id] || (taskState[task.id] = { joined: {} });   // left index -> right index
+    root.innerHTML =
+      '<p class="note">Click a conduit on the left, then its matching terminal on the right (same colour and symbol). A wrong terminal drops the connection.</p>' +
+      '<div class="wires"><div class="wcol" id="wl"></div><div id="wsvgBox" style="min-height:0"><svg id="wireSvg" preserveAspectRatio="none"></svg></div><div class="wcol right" id="wr"></div></div>' +
+      '<div class="lockmsg" id="lockMsg">&nbsp;</div>';
+    var wl = root.querySelector('#wl'), wr = root.querySelector('#wr'), svg = root.querySelector('#wireSvg'), lm = root.querySelector('#lockMsg');
+    var L = [], R = [], sel = -1, finished = false, timers = [];
+    function term(i, right) {
+      var b = document.createElement('button'), c = right ? P.order[i] : i;
+      b.className = 'wterm'; b.style.background = COL[c]; b.setAttribute('data-wire', c);
+      b.innerHTML = '<span class="sym">' + SYM[c] + '</span><span>' + NAME[c] + '</span>';
+      return b;
+    }
+    for (var i = 0; i < n; i++) {
+      (function (i) {
+        var l = term(i, false), r = term(i, true);
+        l.setAttribute('data-side', 'L'); r.setAttribute('data-side', 'R');
+        l.addEventListener('click', function () {
+          if (finished || st.joined[i] !== undefined) return;
+          sel = sel === i ? -1 : i; refresh();
+        });
+        r.addEventListener('click', function () {
+          if (finished || sel < 0) return;
+          for (var k in st.joined) if (st.joined[k] === i) return;             // terminal already used
+          if (P.order[i] === sel) {
+            st.joined[sel] = i; sel = -1; Sound.tone(660, 0.1, 0, 'sine', 0.1); refresh();
+            if (Object.keys(st.joined).length === n) { finished = true; lm.textContent = 'All conduits live'; timers.push(setTimeout(done, 450)); }
+          } else {
+            Sound.error(); r.classList.remove('bad'); void r.offsetWidth; r.classList.add('bad');
+            lm.textContent = 'Wrong terminal: connection dropped'; timers.push(setTimeout(function () { if (lm) lm.innerHTML = '&nbsp;'; }, 1200));
+            sel = -1; refresh();
+          }
+        });
+        wl.appendChild(l); wr.appendChild(r); L.push(l); R.push(r);
+      })(i);
+    }
+    function refresh() {
+      L.forEach(function (b, i) { b.classList.toggle('sel', sel === i); b.classList.toggle('done', st.joined[i] !== undefined); });
+      var used = {}; for (var k in st.joined) used[st.joined[k]] = 1;
+      R.forEach(function (b, i) { b.classList.toggle('done', !!used[i]); });
+      var box = root.querySelector('#wsvgBox'), H = box.clientHeight, W = box.clientWidth, html = '';
+      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+      for (var j in st.joined) {
+        var li = L[j], ri = R[st.joined[j]], bt = box.getBoundingClientRect().top;
+        var y1 = li.getBoundingClientRect().top - bt + li.offsetHeight / 2, y2 = ri.getBoundingClientRect().top - bt + ri.offsetHeight / 2;
+        html += '<path d="M0 ' + y1 + ' C ' + W * 0.5 + ' ' + y1 + ' ' + W * 0.5 + ' ' + y2 + ' ' + W + ' ' + y2 + '" stroke="' + COL[j] + '" stroke-width="6" fill="none" stroke-linecap="round"/>';
+      }
+      svg.innerHTML = html;
+    }
+    timers.push(setTimeout(refresh, 50));
+    return function () { timers.forEach(clearTimeout); };
+  }
+
+  // ------------------------------------------------------------ puzzle: plasma purge
+  // Pressure keeps climbing. Hold VENT to bleed it off and keep the gauge in the green band for a few seconds straight.
+  function mountPurge(task, root, done) {
+    var P = task.params;
+    var st = taskState[task.id] || (taskState[task.id] = { p: 78, t: 0, held: 0, over: 0 });
+    root.innerHTML =
+      '<p class="note">Pressure keeps rising. Hold VENT (or the space bar) to bleed it off. Keep the gauge in the green band for ' + P.hold + ' seconds in a row. Hit 100% and you start again.</p>' +
+      '<div class="purge"><div class="gauge" id="gauge"><div class="band" id="band"></div><div class="fill" id="fill"></div><div class="ro" id="ro"></div></div>' +
+      '<button class="ventbtn" id="vent">VENT<small>hold</small></button></div>' +
+      '<div class="field-label" style="margin-top:8px"><span>Steady in the green</span><span class="v" id="holdV">0.0s</span></div>' +
+      '<div class="bar c3"><i id="holdBar"></i></div>' +
+      '<div class="lockmsg" id="lockMsg">&nbsp;</div>';
+    var band = root.querySelector('#band'), fill = root.querySelector('#fill'), ro = root.querySelector('#ro'), vent = root.querySelector('#vent');
+    band.style.bottom = P.band[0] + '%'; band.style.height = (P.band[1] - P.band[0]) + '%';
+    var venting = false;
+    function setVent(v) { venting = v; vent.classList.toggle('on', v); }
+    vent.addEventListener('pointerdown', function (e) { e.preventDefault(); try { vent.setPointerCapture(e.pointerId); } catch (x) {} setVent(true); });
+    vent.addEventListener('pointerup', function () { setVent(false); });
+    vent.addEventListener('pointercancel', function () { setVent(false); });
+    vent.addEventListener('lostpointercapture', function () { setVent(false); });
+    function kd(e) { if (e.code === 'Space' && e.target.tagName !== 'INPUT') { e.preventDefault(); if (!e.repeat) setVent(true); } }
+    function ku(e) { if (e.code === 'Space') setVent(false); }
+    window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
+    var DT = 0.05;
+    var timer = setInterval(function () {
+      st.t += DT;
+      var rise = P.rise * (1 + 0.45 * Math.sin(st.t * 1.9 + P.seed) * Math.sin(st.t * 0.7 + P.seed * 0.37));
+      st.p = Math.max(0, Math.min(100, st.p + (rise - (venting ? P.vent : 0)) * DT));
+      var lm = root.querySelector('#lockMsg'); if (!lm) return;
+      if (st.p >= 100) { st.held = 0; st.p = 88; st.over++; lm.textContent = 'Overpressure! Starting again'; Sound.error(); }
+      else if (st.p >= P.band[0] && st.p <= P.band[1]) { st.held += DT; if (st.held > 0.2 && lm.textContent.indexOf('Over') === 0) lm.innerHTML = '&nbsp;'; }
+      else st.held = 0;
+      fill.style.height = st.p + '%'; fill.className = 'fill' + (st.p > P.band[1] ? ' hot' : '');
+      ro.textContent = Math.round(st.p) + '%';
+      root.querySelector('#holdV').textContent = st.held.toFixed(1) + 's';
+      root.querySelector('#holdBar').style.width = Math.min(100, st.held / P.hold * 100) + '%';
+      if (st.held >= P.hold) { clearInterval(timer); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); done(); }
+    }, DT * 1000);
+    return function () { clearInterval(timer); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); };
+  }
+
+  window.addEventListener('keydown', function (e) {
+    if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && e.target.tagName !== 'INPUT') {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else document.documentElement.requestFullscreen();
+    }
+  });
+
+  renderDamage();
+})();
+</script>
+</body>
+</html>

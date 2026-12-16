@@ -1,0 +1,14 @@
+{
+  "name": "defiant-lan",
+  "version": "0.12.0",
+  "description": "Cooperative LAN starship simulator. One Node server, every station is a browser page.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.21.0",
+    "ws": "^8.18.0"
+  }
+}

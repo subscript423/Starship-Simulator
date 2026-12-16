@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Defiant - Tactical</title>
+<link rel="stylesheet" href="lcars.css">
+<style>
+  .main { grid-template-columns: minmax(0, 1fr) 330px; }
+  .col { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; min-width: 0; }
+  .panel.red { border-left-color: var(--red); }
+  .panel.red > h2 { color: var(--red); }
+  .plot { flex: 1; position: relative; min-height: 0; background: #000; border-radius: 6px; overflow: hidden; }
+  #plot { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .overlay {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.75); color: var(--red); font-size: 30px; text-align: center; z-index: 5;
+  }
+  .overlay.show { display: flex; animation: blink 1.2s steps(2) infinite; }
+  .banner {
+    position: absolute; left: 0; right: 0; display: none; padding: 7px 14px; text-align: center; color: #000; font-size: 17px; z-index: 2;
+  }
+  .banner.show { display: block; }
+  #threat { bottom: 0; background: rgba(204,102,102,0.93); animation: blink 0.7s steps(2) infinite; }
+  #threat.calm { animation: none; background: rgba(255,153,0,0.9); }
+  #damage { top: 0; background: rgba(255,153,0,0.93); }
+
+  .bar { height: 14px; background: #1a1424; border-radius: 7px; overflow: hidden; margin: 3px 0 6px; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--orange); border-radius: 7px; transition: width 0.2s; }
+  .bar.c3 > i { background: var(--sky); }
+  .bar.c4 > i { background: var(--blue); }
+  .bar.c5 > i { background: var(--red); }
+  input[type=range].cr::-webkit-slider-thumb { background: var(--red); }
+  input[type=range].cr::-moz-range-thumb { background: var(--red); }
+  input[type=range].cb::-webkit-slider-thumb { background: var(--blue); }
+  input[type=range].cb::-moz-range-thumb { background: var(--blue); }
+  em { font-style: normal; color: var(--red); margin-left: 8px; }
+
+  .tgtname { display: flex; justify-content: space-between; gap: 8px; font-size: 17px; color: var(--peach); white-space: nowrap; }
+  .tgtname .v { color: var(--gold); }
+  .tgtname .v.warn { color: var(--red); }
+  .tgthint { font-size: 12px; color: var(--dim); text-transform: none; letter-spacing: 0.02em; margin-top: 2px; }
+  .idle { color: var(--dim); font-size: 15px; line-height: 1.35; text-transform: none; letter-spacing: 0.02em; }
+  .idle b { color: var(--gold); font-weight: normal; }
+  .wpn { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .wbtn { border: 0; border-radius: 16px; padding: 10px 4px; font: inherit; font-size: 18px; color: #000; background: var(--orange); cursor: pointer; text-align: center; line-height: 1.1; }
+  .wbtn small { display: block; font-size: 12px; opacity: 0.8; text-transform: none; letter-spacing: 0.02em; margin-top: 2px; }
+  .wbtn.torp { background: var(--sky); }
+  .wbtn.pd { background: var(--lavender); }
+  .wbtn.dim { opacity: 0.4; }
+  .wbtn:active { filter: brightness(0.85); }
+  .charge { height: 7px; background: #1a1424; border-radius: 4px; margin-top: 5px; overflow: hidden; }
+  .charge > i { display: block; height: 100%; width: 0; background: var(--gold); }
+  .tacnote { min-height: 18px; margin-top: 6px; font-size: 14px; color: var(--red); text-transform: none; letter-spacing: 0.02em; }
+</style>
+</head>
+<body>
+<div class="lcars">
+  <div class="side">
+    <div class="blk c5">Tactical</div>
+    <div class="blk c2">Phasers</div>
+    <div class="blk c3">Torpedoes</div>
+    <div class="blk">Shields</div>
+    <div class="blk c4">Defense</div>
+    <div class="blk c2 grow"></div>
+    <div class="blk c3">NCC-74205</div>
+  </div>
+
+  <div class="top">
+    <div class="title">U.S.S. Defiant &nbsp;&bull;&nbsp; Tactical</div>
+    <div class="tab"></div>
+    <div class="pill-status bad" id="link">Connecting</div>
+  </div>
+
+  <div class="main">
+    <div class="panel red">
+      <h2>Tactical Plot <span id="plotHdr"></span></h2>
+      <div class="plot">
+        <canvas id="plot"></canvas>
+        <div class="banner" id="damage"></div>
+        <div class="banner" id="threat"></div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="panel orange">
+        <h2>Target</h2>
+        <div id="tgtBox">
+          <div class="tgtname"><span id="tgtName">---</span><span class="v" id="tgtRng">---</span></div>
+          <div class="field-label"><span>Hull</span><span class="v" id="tgtHullV">---</span></div>
+          <div class="bar"><i id="tgtHullBar"></i></div>
+          <div class="field-label"><span>Shields</span><span class="v" id="tgtShV">---</span></div>
+          <div class="bar c3"><i id="tgtShBar"></i></div>
+        </div>
+        <div class="tgthint" id="tgtHint"></div>
+        <div class="idle" id="idleBox"></div>
+      </div>
+
+      <div class="panel sky">
+        <h2>Weapons</h2>
+        <div class="wpn">
+          <button class="wbtn" id="fireP">Phaser [Q]<small id="phStat">---</small><div class="charge"><i id="phCharge"></i></div></button>
+          <button class="wbtn torp" id="fireT">Torpedo [E]<small id="tpStat">---</small></button>
+          <button class="wbtn pd" id="fireD">Defense [R]<small id="pdStat">---</small></button>
+        </div>
+        <div class="tacnote" id="tacNote">&nbsp;</div>
+      </div>
+
+      <div class="panel blue">
+        <h2>Power &amp; Shields</h2>
+        <div class="field-label"><span>Our shields<em id="shSt"></em></span><span class="v" id="myShV">---</span></div>
+        <div class="bar c4"><i id="myShBar"></i></div>
+        <div class="field-label"><span>Weapons power<em id="wpSt"></em></span><span class="v" id="wpV">50%</span></div>
+        <input type="range" id="wpSlider" class="cr" min="0" max="100" step="5" value="50">
+        <div class="field-label"><span>Shield power</span><span class="v" id="spV">50%</span></div>
+        <input type="range" id="spSlider" class="cb" min="0" max="100" step="5" value="50">
+      </div>
+
+      <div class="panel coach" id="coach"></div>
+
+      <div class="panel" style="flex:1">
+        <h2>Ship's Log</h2>
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <div class="bar end" style="background:var(--red); height:100%; width:90px; border-radius:0 17px 17px 0; margin:0"></div>
+    <span>Q: phaser &nbsp;&bull;&nbsp; E: torpedo &nbsp;&bull;&nbsp; R: point defense &nbsp;&bull;&nbsp; Tab / click: pick target &nbsp;&bull;&nbsp; P: pause &nbsp;&bull;&nbsp; F: fullscreen &nbsp;&bull;&nbsp; Call torpedo bearings to the pilot</span>
+  </div>
+</div>
+<div class="overlay" id="overlay">Subspace link lost<br>Reconnecting...</div>
+
+<script src="net.js"></script>
+<script src="audio.js"></script>
+<script src="music.js"></script>
+<script src="coach.js"></script>
+<script src="mission-ui.js"></script>
+<script src="combat-ui.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var canvas = $('plot'), ctx = canvas.getContext('2d');
+  var world = null, info = null, last = null, lastAt = 0;
+  var tasks = [], beams = [], held = { weapons: false, shields: false };
+  var noteText = '', noteUntil = 0, dpr = 1;
+  var RANGE = 400;   // plot radius in units
+
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+  function norm(a) { return ((a % 360) + 360) % 360; }
+  function pad3(n) { n = Math.round(n); return (n < 100 ? (n < 10 ? '00' : '0') : '') + n; }
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  function addLog(entry) {
+    var el = $('log'), near = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    var row = document.createElement('div');
+    row.className = 'row ' + (entry.level || 'info');
+    var at = document.createElement('span'); at.className = 'at';
+    var s = Math.floor(entry.at);
+    at.textContent = ('0' + Math.floor(s / 60)).slice(-2) + ':' + ('0' + (s % 60)).slice(-2);
+    row.appendChild(at); row.appendChild(document.createTextNode(entry.msg));
+    el.appendChild(row);
+    while (el.children.length > 80) el.removeChild(el.firstChild);
+    if (near) el.scrollTop = el.scrollHeight;
+  }
+
+  // ------------------------------------------------------------ networking
+  var net = Net.connect('tactical', {
+    status: function (ok) {
+      var pill = $('link');
+      pill.textContent = ok ? 'Link established' : 'Link lost';
+      pill.classList.toggle('bad', !ok);
+      $('overlay').classList.toggle('show', !ok);
+    },
+    init: function (m) { world = m.world; info = m.mission; mui.init(m); $('log').innerHTML = ''; m.log.forEach(addLog); },
+    state: function (m) { last = m; lastAt = performance.now(); mui.state(m); if (world) render(m); },
+    log: function (m) { addLog(m.entry); },
+    tasks: function (m) { tasks = m.tasks; if (last) renderDamage(last); },
+    hit: function (m) { Fx.hit(m); },
+    beam: function (m) { m.until = performance.now() + (m.from === 'p' ? 350 : 450); beams.push(m); if (m.from === 'p') Sound.phaser(); },
+    cev: function (m) {
+      switch (m.ev) {
+        case 'contact': if (m.calm) Sound.warn(); else Sound.alarm(); break;
+        case 'enemyLaunch': Sound.warn(); break;
+        case 'playerLaunch': Sound.torpedo(); break;
+        case 'shieldHit': Fx.shield(); break;
+        case 'enemyHit': Sound.thud(); break;
+        case 'dodged': case 'intercept': Sound.success(); break;
+        case 'kill': Sound.boom(); break;
+      }
+    },
+    fireDenied: function (m) {
+      if (m.reason === 'cooldown') return;
+      var msg = CombatUI.denyText(world, m);
+      Sound.error();
+      if (msg) note(msg);
+    }
+  });
+  var mui = MissionUI.create('tactical', function (msg) { net.send(msg); });
+
+  function note(t) { noteText = t; noteUntil = Date.now() + 1800; if (last) render(last); }
+  function fire(w) { net.send({ t: 'fire', weapon: w }); }
+  $('fireP').addEventListener('pointerdown', function (e) { e.preventDefault(); fire('phaser'); });
+  $('fireT').addEventListener('pointerdown', function (e) { e.preventDefault(); fire('torpedo'); });
+  $('fireD').addEventListener('pointerdown', function (e) { e.preventDefault(); fire('defense'); });
+  window.addEventListener('keydown', function (e) {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key.toLowerCase();
+    if (k === 'q') fire('phaser');
+    else if (k === 'e') fire('torpedo');
+    else if (k === 'r') fire('defense');
+    else if (k === 'tab') { e.preventDefault(); net.send({ t: 'target', next: true }); }
+    else if (k === 'c') net.send({ t: 'target', id: 0 });
+    else if (k === 'f') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); }
+  });
+
+  canvas.addEventListener('pointerdown', function (ev) {      // click a ship to lock it; click empty space to release
+    if (!last || !last.combat || !world) return;
+    var rc = canvas.getBoundingClientRect(), px = ev.clientX - rc.left, py = ev.clientY - rc.top;
+    var W = canvas.clientWidth, H = canvas.clientHeight, sc = Math.min(W, H) / 2 / RANGE * 0.96;
+    var best = null, bd = 34;
+    last.combat.enemies.forEach(function (e) {
+      var d = Math.hypot(W / 2 + (e.x - last.ship.x) * sc - px, H / 2 + (e.y - last.ship.y) * sc - py);
+      if (d < bd) { bd = d; best = e; }
+    });
+    net.send({ t: 'target', id: best ? best.id : 0 });
+  });
+
+  [['weapons', 'wpSlider'], ['shields', 'spSlider']].forEach(function (p) {
+    var el = $(p[1]);
+    el.addEventListener('input', function () { net.send({ t: 'power', system: p[0], value: Number(el.value) }); });
+    el.addEventListener('pointerdown', function () { held[p[0]] = true; });
+  });
+  window.addEventListener('pointerup', function () { held.weapons = held.shields = false; });
+
+  // ------------------------------------------------------------ rendering (DOM)
+  function incoming(m) {
+    var best = null, bd = 1e9;
+    if (m.combat) m.combat.torps.forEach(function (t) { if (t.o !== 'e') return; var d = Math.hypot(t.x - m.ship.x, t.y - m.ship.y); if (d < bd) { bd = d; best = t; } });
+    return best ? { t: best, d: bd } : null;
+  }
+
+  function render(m) {
+    var c = m.combat, w = world, ms = m.mission;
+    $('plotHdr').textContent = !c ? '— no hostile contacts' : c.incoming > 0 ? '— ' + c.enemies.length + ' hostile, more ships inbound' : '— ' + c.enemies.length + ' hostile';
+    // shields + power
+    var ss = m.systems.shields, ws = m.systems.weapons;
+    $('myShV').textContent = ss === 'offline' ? 'offline' : m.shield + ' / ' + w.shieldMax;
+    $('myShBar').style.width = m.shield / w.shieldMax * 100 + '%';
+    $('shSt').textContent = ss === 'ok' ? '' : ss;
+    $('wpSt').textContent = ws === 'ok' ? '' : ws;
+    $('wpV').textContent = m.power.weapons + '%'; $('spV').textContent = m.power.shields + '%';
+    if (!held.weapons) $('wpSlider').value = m.power.weapons;
+    if (!held.shields) $('spSlider').value = m.power.shields;
+
+    // target box
+    var tg = c ? CombatUI.pick(m, w, 'phaser') : null;      // what Q will shoot at
+    var tt = c ? CombatUI.pick(m, w, 'torpedo') : null;     // what E will shoot at
+    $('tgtBox').style.display = tg ? '' : 'none';
+    $('idleBox').style.display = tg ? 'none' : '';
+    if (tg) {
+      var e = tg.e, brg = norm(Math.atan2(e.x - m.ship.x, -(e.y - m.ship.y)) * 180 / Math.PI);
+      $('tgtName').textContent = (tg.selected ? '\u25b8 ' : '') + e.name.toUpperCase();
+      $('tgtRng').textContent = Math.round(tg.d) + ' u  •  ' + pad3(brg) + '°';
+      $('tgtRng').className = 'v' + (tg.problem ? ' warn' : '');
+      $('tgtHint').textContent = (tg.selected ? 'Locked. ' : 'Auto-target. ') + (c.enemies.length > 1 ? 'Tab: next ship. ' : '') + (tg.selected ? 'C: release.' : 'Tab or click to lock one.');
+      $('tgtHullV').textContent = e.hull + ' / ' + e.hullMax; $('tgtHullBar').style.width = e.hull / e.hullMax * 100 + '%';
+      $('tgtShV').textContent = e.shield + ' / ' + e.shieldMax; $('tgtShBar').style.width = e.shield / e.shieldMax * 100 + '%';
+    } else {
+      var n = info.stages.length, idx = Math.min(ms.stage, n - 1);
+      $('idleBox').innerHTML = ms.status === 'briefing' ? 'Standing by for the launch order.' :
+        'Weapons standing by. No hostile contacts.<br>Objective ' + (idx + 1) + ' of ' + n + ': <b>' + info.stages[idx].title + '</b><br>Hull <b>' + Math.round(m.hull) + '%</b> &nbsp; ' + (ms.timeLeft === null ? 'Time aboard' : 'Clock') + ' <b>' + MissionUI.clockText(ms) + '</b>';
+    }
+
+    // buttons
+    var off = ws === 'offline', cc = c || { charge: 0, stock: w.torpStock, tubeCd: 0, torps: [] };
+    var pOk = !!tg && !tg.problem, tOk = !!tt && !tt.problem;
+    $('phStat').textContent = !c ? 'standing by' : off ? 'offline' : !tg ? 'no target' : !pOk ? (tg.problem === 'arc' ? 'out of arc' : 'out of range') : cc.charge >= w.phaserCost ? 'ready' : 'charging';
+    $('phCharge').style.width = (c ? cc.charge : 0) + '%';
+    $('fireP').classList.toggle('dim', !(c && !off && cc.charge >= w.phaserCost && pOk));
+    $('tpStat').textContent = !c ? w.torpStock + ' loaded' : off ? 'offline' : cc.stock <= 0 ? 'none left' : cc.tubeCd > 0 ? 'reload ' + Math.ceil(cc.tubeCd) + 's (' + cc.stock + ')' : !tt ? 'no target' : !tOk ? (tt.problem === 'arc' ? 'out of arc' : 'out of range') : 'ready (' + cc.stock + ')';
+    $('fireT').classList.toggle('dim', !(c && !off && cc.stock > 0 && cc.tubeCd <= 0 && tOk));
+    var inc = incoming(m);
+    $('pdStat').textContent = !c ? 'standing by' : off ? 'offline' : !inc ? 'no torpedo' : inc.d > w.pdRange ? 'in ' + Math.ceil((inc.d - w.pdRange) / inc.t.speed) + 's' : cc.charge >= w.pdCost ? 'FIRE!' : 'charging';
+    $('fireD').classList.toggle('dim', !(c && !off && inc && inc.d <= w.pdRange && cc.charge >= w.pdCost));
+    $('tacNote').textContent = Date.now() < noteUntil ? noteText : '';
+    if (!$('tacNote').textContent) $('tacNote').innerHTML = '&nbsp;';
+
+    // banners
+    var th = $('threat');
+    if (inc && !ms.paused) {
+      var brg2 = norm(Math.atan2(inc.t.x - m.ship.x, -(inc.t.y - m.ship.y)) * 180 / Math.PI);
+      th.textContent = 'TORPEDO ' + pad3(brg2) + '°  •  ' + Math.round(inc.d) + ' u  •  ' + Math.ceil(inc.d / inc.t.speed) + 's  •  ' + (inc.d <= w.pdRange ? 'SHOOT IT (R)' : 'TELL THE PILOT');
+      th.className = 'banner show';
+    } else if (tg && !ms.paused) {
+      var beam = tg.e.beam, hint = CombatUI.hintText(w, tg.rel, 'phaser');
+      th.textContent = beam && tg.d < beam ? tg.e.name + ' in beam range: tell the pilot to open the range'
+        : tg.problem === 'arc' ? 'Cannot bear on ' + tg.e.name + ': tell the pilot to ' + hint
+        : tg.d > w.phaserRange ? 'Out of phaser range: tell the pilot to close' : 'In range: fire';
+      th.className = 'banner show' + (beam && tg.d < beam ? '' : ' calm');
+    } else th.className = 'banner';
+    renderDamage(m);
+  }
+
+  function renderDamage(m) {
+    var el = $('damage');
+    if (!tasks.length) { el.className = 'banner'; return; }
+    if (tasks.every(function (t) { return t.calm; })) {   // free play: a practice fault
+      el.textContent = 'PRACTICE FAULT: ' + tasks.map(function (t) { return t.system.toUpperCase(); }).join(', ') + ' at half power  \u2022  no deadline';
+      el.className = 'banner show calm';
+      return;
+    }
+    el.textContent = tasks.map(function (t) {
+      var left = Math.ceil(t.deadlineAt - m.time);
+      return t.system.toUpperCase() + (t.status === 'critical' || left <= 0 ? ' OFFLINE' : ' DAMAGED (' + left + 's)');
+    }).join('  •  ') + '  —  ' + (m.engineerPresent ? 'engineer on it' : 'tell engineering!');
+    el.className = 'banner show';
+  }
+
+  // ------------------------------------------------------------ rendering (plot)
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(canvas.clientWidth * dpr));
+    canvas.height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+  }
+  window.addEventListener('resize', resize);
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
+  resize();
+
+  function draw() {
+    requestAnimationFrame(draw);
+    var W = canvas.clientWidth, H = canvas.clientHeight;
+    if (!W || !H) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#05071a'; ctx.fillRect(0, 0, W, H);
+    if (!last || !world) { ctx.fillStyle = '#7a6a8a'; ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('AWAITING SENSOR DATA', W / 2, H / 2); return; }
+
+    var m = last, sh = m.ship, c = m.combat, dt = Math.min((performance.now() - lastAt) / 1000, 0.25);
+    var sc = Math.min(W, H) / 2 / RANGE * 0.96, cx = W / 2, cy = H / 2;
+    var srad = sh.heading * Math.PI / 180;
+    var sx = sh.x + Math.sin(srad) * sh.speed * dt, sy = sh.y - Math.cos(srad) * sh.speed * dt;
+    var X = function (x) { return cx + (x - sx) * sc; }, Y = function (y) { return cy + (y - sy) * sc; };
+
+    // range rings and axes
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(153,153,255,0.2)'; ctx.fillStyle = 'rgba(153,153,255,0.55)';
+    ctx.font = '11px sans-serif'; ctx.textAlign = 'left';
+    [100, 200, 300, 400].forEach(function (r) { ctx.beginPath(); ctx.arc(cx, cy, r * sc, 0, 7); ctx.stroke(); ctx.fillText(r, cx + 4, cy - r * sc - 3); });
+    ctx.beginPath(); ctx.moveTo(cx, cy - RANGE * sc); ctx.lineTo(cx, cy + RANGE * sc); ctx.moveTo(cx - RANGE * sc, cy); ctx.lineTo(cx + RANGE * sc, cy); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.fillText('N', cx, cy - RANGE * sc - 14); ctx.fillText('S', cx, cy + RANGE * sc + 14); ctx.fillText('E', cx + RANGE * sc + 12, cy + 4); ctx.fillText('W', cx - RANGE * sc - 12, cy + 4);
+    for (var a = 0; a < 360; a += 30) {   // bearing ticks
+      var r0 = RANGE * sc, r1 = r0 + 6, rr = a * Math.PI / 180;
+      ctx.beginPath(); ctx.moveTo(cx + Math.sin(rr) * r0, cy - Math.cos(rr) * r0); ctx.lineTo(cx + Math.sin(rr) * r1, cy - Math.cos(rr) * r1); ctx.stroke();
+    }
+
+    // our weapon reach and firing arcs
+    CombatUI.drawArcs(ctx, cx, cy, sc, srad, world, 1);
+    ctx.setLineDash([4, 5]);
+    ctx.strokeStyle = 'rgba(153,204,255,0.55)'; ctx.beginPath(); ctx.arc(cx, cy, world.phaserRange * sc, 0, 7); ctx.stroke();
+    ctx.strokeStyle = 'rgba(204,153,204,0.6)'; ctx.beginPath(); ctx.arc(cx, cy, world.pdRange * sc, 0, 7); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = '11px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(153,204,255,0.8)'; ctx.fillText('PHASER ' + world.phaserRange, cx + world.phaserRange * sc * 0.72 + 4, cy + world.phaserRange * sc * 0.72 + 12);
+    ctx.fillStyle = 'rgba(204,153,204,0.9)'; ctx.fillText('DEFENSE ' + world.pdRange, cx + world.pdRange * sc * 0.72 + 4, cy + world.pdRange * sc * 0.72 + 12);
+
+    if (c) {
+      var tgNow = CombatUI.pick(m, world, 'phaser');
+      c.enemies.forEach(function (e) {
+        var ex = X(e.x), ey = Y(e.y);
+        if (e.beam) {
+          ctx.strokeStyle = 'rgba(204,102,102,0.45)'; ctx.setLineDash([4, 5]);
+          ctx.beginPath(); ctx.arc(ex, ey, e.beam * sc, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+        }
+        ctx.strokeStyle = 'rgba(204,102,102,0.3)'; ctx.setLineDash([2, 5]);
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex, ey); ctx.stroke(); ctx.setLineDash([]);
+        CombatUI.drawEnemy(ctx, e, ex, ey, { selected: c.target === e.id || (!c.target && tgNow && tgNow.e.id === e.id) });
+        if (CombatUI.problem(world, sh, e, 'phaser') === 'arc' && CombatUI.problem(world, sh, e, 'torpedo') === 'arc') {
+          ctx.font = '11px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#cc9966'; ctx.fillText('OUT OF ARC', ex, ey + 24);
+        }
+      });
+      c.torps.forEach(function (t) {
+        var rad = t.heading * Math.PI / 180, tx = X(t.x + Math.sin(rad) * t.speed * dt), ty = Y(t.y - Math.cos(rad) * t.speed * dt);
+        var mine = t.o === 'p', col = mine ? '#99ccff' : '#ff6655';
+        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.globalAlpha = 0.5;
+        ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - Math.sin(rad) * 16, ty + Math.cos(rad) * 16); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineWidth = 1;
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(tx, ty, mine ? 3.5 : 5, 0, 7); ctx.fill();
+        if (!mine) {
+          var pulse = (performance.now() / 500) % 1, d = Math.hypot(t.x - sh.x, t.y - sh.y);
+          ctx.strokeStyle = 'rgba(255,102,85,' + (1 - pulse) + ')'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(tx, ty, 8 + pulse * 12, 0, 7); ctx.stroke(); ctx.lineWidth = 1;
+          ctx.font = '12px sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#ff9988';
+          ctx.fillText(Math.ceil(d / t.speed) + 's', tx + 11, ty - 8);
+        }
+      });
+      var tnow = performance.now();
+      beams = beams.filter(function (b) { return b.until > tnow; });
+      beams.forEach(function (b) {
+        ctx.strokeStyle = b.from === 'p' ? '#ffcc66' : '#ff6655'; ctx.lineWidth = b.from === 'p' ? 3 : 2;
+        ctx.globalAlpha = Math.min(1, (b.until - tnow) / 200);
+        ctx.beginPath(); ctx.moveTo(X(b.x1), Y(b.y1)); ctx.lineTo(X(b.x2), Y(b.y2)); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineWidth = 1;
+      });
+    } else {
+      ctx.fillStyle = 'rgba(122,106,138,0.9)'; ctx.font = '16px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('NO HOSTILE CONTACTS', cx, cy + RANGE * sc * 0.55);
+    }
+
+    // our ship, heading line
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(srad);
+    ctx.strokeStyle = 'rgba(255,204,102,0.5)'; ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(0, -60); ctx.stroke();
+    ctx.fillStyle = '#ff9900'; ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(7, 9); ctx.lineTo(0, 5); ctx.lineTo(-7, 9); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
